@@ -159,12 +159,17 @@ export async function journalDay(env: Env, dateRaw: unknown) {
   const p = new Map(prevVals);
   const pr = new Map(prices);
   const schedule = await scheduleText(env, date);
+  // 그 주(월~일) 증시 일정 전부 — 일지 쓸 때 이번 주 흐름 참고용
+  const mon = weekOf(date);
+  const sun = new Date(Date.parse(`${mon}T00:00:00Z`) + 6 * 86400e3).toISOString().slice(0, 10);
+  const weekEvents = await all(env, 'SELECT date, title FROM econ_events WHERE date BETWEEN ? AND ? ORDER BY date, id', [mon, sun], (r) => ({ date: String(r.date), title: String(r.title) }));
   return {
     date,
     week: weekOf(date),
     journal: j || schedule ? { ...(j ?? { plan: '', mood: '', moodNote: '', thought: '' }), schedule } : null,
     trades,
     scenario: sc ?? '',
+    weekEvents,
     indices: idx.map((i) => ({ ...i, value: v.get(i.id) ?? null, prev: p.get(i.id) ?? null })),
     stocks: stocks.map((s) => ({ ...s, price: pr.get(s.id) ?? null })),
   };
@@ -179,10 +184,12 @@ export async function saveJournal(env: Env, b: Record<string, unknown>) {
   if (b.indices && typeof b.indices === 'object') {
     for (const [k, raw] of Object.entries(b.indices as Record<string, unknown>)) {
       const id = Number(k);
-      if (raw === '' || raw === null) await run(env, 'DELETE FROM econ_values WHERE item_id = ? AND date = ?', [id, date]);
+      // 빈칸: 직접 적은 값만 지움 (자동으로 채운 값은 화면을 열어 둔 사이에 들어온 것일 수 있어서 남김)
+      if (raw === '' || raw === null) await run(env, 'DELETE FROM econ_values WHERE item_id = ? AND date = ? AND auto = 0', [id, date]);
       else {
         const n = num(raw);
-        if (n !== null) await run(env, 'INSERT INTO econ_values (item_id, date, value, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(item_id, date) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at', [id, date, n, Date.now()]);
+        // 값을 바꿨을 때만 '직접 적은 값'(auto = 0)으로 — 자동 값을 그대로 다시 저장하면 자동 표시 유지
+        if (n !== null) await run(env, 'INSERT INTO econ_values (item_id, date, value, updated_at, auto) VALUES (?, ?, ?, ?, 0) ON CONFLICT(item_id, date) DO UPDATE SET auto = CASE WHEN econ_values.value = excluded.value THEN econ_values.auto ELSE 0 END, value = excluded.value, updated_at = CASE WHEN econ_values.value = excluded.value THEN econ_values.updated_at ELSE excluded.updated_at END', [id, date, n, Date.now()]);
       }
     }
   }

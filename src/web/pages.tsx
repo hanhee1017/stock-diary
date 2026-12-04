@@ -38,7 +38,7 @@ const MOOD: Record<string, string> = { fear: '공포', anxious: '불안', neutra
 const MOODS = ['fear', 'anxious', 'neutral', 'hope', 'greed'];
 
 interface Trade { id: number; date: string; stockId: number; name: string; side: 'buy' | 'sell'; qty: number; price: number; expect: string; actual: string; reason: string; mood: string }
-interface Day { date: string; week: string; journal: { schedule: string; plan: string; mood: string; moodNote: string; thought: string } | null; trades: Trade[]; scenario: string; indices: { id: number; name: string; link: string; value: number | null; prev: number | null }[]; stocks: { id: number; name: string; link: string; price: number | null }[] }
+interface Day { date: string; week: string; journal: { schedule: string; plan: string; mood: string; moodNote: string; thought: string } | null; trades: Trade[]; scenario: string; indices: { id: number; name: string; link: string; value: number | null; prev: number | null }[]; stocks: { id: number; name: string; link: string; price: number | null }[]; weekEvents?: { date: string; title: string }[] }
 interface Account { today: string; deposit: number; cash: number; stockValue: number; total: number; started: boolean; stocks: { id: number; name: string; link: string; qty: number; avg: number; cost: number; first: string | null; realized: number; last: { date: string; value: number } | null; value: number }[]; cashMoves: { id: number; date: string; amount: number; memo: string }[] }
 
 function Pills({ value, set, opts, labels }: { value: string; set: (v: string) => void; opts: string[]; labels: Record<string, string> }) {
@@ -114,8 +114,19 @@ export function JournalPage({ date, toast }: { date: string | null; toast: Toast
 
       <div className="g2">
         <section className="card">
-          <div className="lab">주요 증시 일정</div>
-          <textarea className="text" rows={2} placeholder="예: 미국 CPI 발표 (밤 9:30)" value={f.schedule} onChange={(e) => setF({ ...f, schedule: e.target.value })} />
+          <div className="lab">{md(d.date, false)} 일정</div>
+          <textarea className="text sched" rows={1} placeholder="예: 미국 CPI 발표 (밤 9:30)" value={f.schedule} onChange={(e) => setF({ ...f, schedule: e.target.value })} />
+          {!!d.weekEvents?.length && (
+            <div className="wk-ev">
+              <div className="wk-ev-h">이번 주 전체 일정</div>
+              {d.weekEvents.map((e, k) => (
+                <a key={k} href={`#/?date=${e.date}`} className={`wk-ev-r ${e.date === d.date ? 'on' : ''} ${e.date < d.date ? 'past' : ''}`}>
+                  <span className="wk-ev-d">{k > 0 && d.weekEvents![k - 1].date === e.date ? '' : md(e.date)}</span>
+                  <span>{e.title}</span>
+                </a>
+              ))}
+            </div>
+          )}
         </section>
         <section className="card">
           <div className="lab">매매 계획</div>
@@ -130,7 +141,7 @@ export function JournalPage({ date, toast }: { date: string | null; toast: Toast
         <div className="idx">
           {d.indices.map((i) => (
             <label key={i.id} className="ib">
-              <a href={naver(i)} target="_blank" rel="noreferrer">{i.name} ↗</a>
+              <a href={naver(i)} target="_blank" rel="noreferrer" title="네이버 증권에서 보기">{i.name}</a>
               <input className="text" inputMode="decimal" placeholder="—" value={iv[i.id] ?? ''} onChange={(e) => setIv({ ...iv, [i.id]: e.target.value })} />
               {iv[i.id] && Number(iv[i.id].replace(/,/g, '')) ? <Chg now={Number(iv[i.id].replace(/,/g, ''))} before={i.prev} /> : <span className="muted small">&nbsp;</span>}
             </label>
@@ -172,7 +183,7 @@ export function JournalPage({ date, toast }: { date: string | null; toast: Toast
             <div className="idx">
               {held.map((s) => (
                 <label key={s.id} className="ib">
-                  <a href={naver(s)} target="_blank" rel="noreferrer">{s.name} ↗</a>
+                  <a href={naver(s)} target="_blank" rel="noreferrer" title="네이버 증권에서 보기">{s.name}</a>
                   <input className="text" inputMode="decimal" placeholder="현재가" value={pv[s.id] ?? ''} onChange={(e) => setPv({ ...pv, [s.id]: e.target.value })} />
                   {s.qty > 0 && pv[s.id] ? <Chg now={Number(String(pv[s.id]).replace(/,/g, ''))} before={s.avg} /> : <span className="muted small">{s.qty > 0 ? `${fmt(s.qty)}주` : '관심'}</span>}
                 </label>
